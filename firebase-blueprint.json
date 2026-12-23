@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user account, settings, and coin wallet summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Display name shown in app." },
+        "handle": { "type": "string", "description": "Unique-style handle without @." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL from Google Sign-In." },
+        "bio": { "type": "string", "description": "Optional short bio." },
+        "preferredLanguage": { "type": "string", "description": "Preferred UI and song language." },
+        "darkTheme": { "type": "boolean", "description": "Dark stage theme preference." },
+        "coins": { "type": "integer", "description": "Virtual coin balance." },
+        "followersCount": { "type": "integer", "description": "Follower count." },
+        "followingCount": { "type": "integer", "description": "Following count." },
+        "recordingsCount": { "type": "integer", "description": "Published recordings count." },
+        "streakDays": { "type": "integer", "description": "Consecutive daily singing streak." },
+        "dailyRewardClaimedDate": { "type": "string", "description": "YYYY-MM-DD of last daily reward claim." },
+        "privacyLevel": { "type": "string", "enum": ["public", "friends", "private"] },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "parentalSafety": { "type": "boolean", "description": "Parental safety filter enabled." },
+        "vipMember": { "type": "boolean", "description": "Premium VIP subscription state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "handle", "preferredLanguage", "coins", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public singer profile without PII for social discovery and leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "handle": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "totalScore": { "type": "integer" },
+        "recordingsCount": { "type": "integer" },
+        "badges": { "type": "string", "description": "Bounded list of achievement badge keys (<= 20)." },
+        "onlineStatus": { "type": "string", "enum": ["online", "singing", "offline"] },
+        "verifiedArtist": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "handle", "totalScore", "discoverable", "createdAt", "updatedAt"]
+    },
+    "Recording": {
+      "title": "Recording",
+      "description": "Published or draft karaoke recording, duet, or singing reel with AI score.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "artistDisplayName": { "type": "string" },
+        "artistHandle": { "type": "string" },
+        "artistPhotoUrl": { "type": "string" },
+        "songId": { "type": "string" },
+        "songTitle": { "type": "string" },
+        "originalArtist": { "type": "string" },
+        "language": { "type": "string" },
+        "caption": { "type": "string" },
+        "vocalStyle": { "type": "string" },
+        "mode": { "type": "string", "enum": ["solo", "duet", "reel", "contest"] },
+        "partnerName": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "pitchScore": { "type": "integer" },
+        "rhythmScore": { "type": "integer" },
+        "overallScore": { "type": "integer" },
+        "aiFeedbackSummary": { "type": "string" },
+        "audioEffectsSummary": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "artistDisplayName", "songId", "songTitle", "language", "mode", "overallScore", "visibility", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a karaoke recording.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "recordingOwnerId": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "recordingOwnerId", "visibility", "text", "createdAt"]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Live Indian singing room with host, co-host, seats, and gifts.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "title": { "type": "string" },
+        "language": { "type": "string" },
+        "theme": { "type": "string" },
+        "roomVisibility": { "type": "string", "enum": ["public", "private"] },
+        "roomType": { "type": "string", "enum": ["mehfil", "battle", "duet", "open_mic"] },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "listenersCount": { "type": "integer" },
+        "giftsTotalCoins": { "type": "integer" },
+        "seatsSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "title", "language", "roomVisibility", "status", "listenersCount", "createdAt", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Live chat message or virtual gift event inside a singing room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "roomVisibility": { "type": "string", "enum": ["public", "private"] },
+        "roomHostId": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["chat", "gift", "system"] },
+        "text": { "type": "string" },
+        "giftCoins": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderName", "roomVisibility", "roomHostId", "messageType", "text", "createdAt"]
+    },
+    "DuetInvite": {
+      "title": "DuetInvite",
+      "description": "Open or friend duet collaboration invitation.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "songId": { "type": "string" },
+        "songTitle": { "type": "string" },
+        "language": { "type": "string" },
+        "duetType": { "type": "string", "enum": ["male_female", "friend", "open", "group"] },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "accepted", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "songId", "songTitle", "language", "duetType", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Transparent coin earning, gift, or reward transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "txType": { "type": "string", "enum": ["daily_reward", "singing_reward", "gift_sent", "contest_prize", "vip_bonus"] },
+        "amount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "txType", "amount", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User safety, abuse, or copyright report submitted for moderation.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["user", "recording", "room", "comment"] },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "CatalogSong": {
+      "title": "CatalogSong",
+      "description": "Admin-managed licensed karaoke catalog track metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "language": { "type": "string" },
+        "category": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "licenseStatus": { "type": "string", "enum": ["licensed", "original_demo", "pending_review"] },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "artist", "language", "durationSec", "licenseStatus", "status", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Private chat message between two singers.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "participantIds": { "type": "string", "description": "Bounded list of 2 UIDs." },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "participantIds", "text", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Per-user activity notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "notifType": { "type": "string" },
+        "seen": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "notifType", "seen", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner-isolated private profile and wallet document."
+    },
+    "/users/{userId}/walletTransactions/{txId}": {
+      "schema": { "$ref": "WalletTransaction" },
+      "description": "Owner-isolated coin and reward ledger."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "NotificationItem" },
+      "description": "Owner-isolated activity notifications."
+    },
+    "/users/{userId}/blockedUsers/{blockedId}": {
+      "schema": { "$ref": "PublicProfile" },
+      "description": "Owner-isolated blocked user IDs."
+    },
+    "/users/{userId}/following/{targetId}": {
+      "schema": { "$ref": "PublicProfile" },
+      "description": "Owner-isolated following graph."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "PublicProfile" },
+      "description": "Public singer discovery cards without PII."
+    },
+    "/recordings/{recordingId}": {
+      "schema": { "$ref": "Recording" },
+      "description": "Published karaoke recordings, duets, contest entries, and reels."
+    },
+    "/recordings/{recordingId}/comments/{commentId}": {
+      "schema": { "$ref": "Comment" },
+      "description": "Comments on karaoke recordings."
+    },
+    "/liveRooms/{roomId}": {
+      "schema": { "$ref": "LiveRoom" },
+      "description": "Live singing rooms and battles."
+    },
+    "/liveRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "RoomMessage" },
+      "description": "Live chat and virtual gifts inside a room."
+    },
+    "/duetInvites/{inviteId}": {
+      "schema": { "$ref": "DuetInvite" },
+      "description": "Open and friend duet invitations."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "Report" },
+      "description": "Moderation and safety reports."
+    },
+    "/catalogSongs/{songId}": {
+      "schema": { "$ref": "CatalogSong" },
+      "description": "Admin-managed licensed karaoke catalog."
+    },
+    "/directMessages/{messageId}": {
+      "schema": { "$ref": "DirectMessage" },
+      "description": "Private 1:1 messages restricted to participantIds."
+    }
+  }
+}

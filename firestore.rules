@@ -1,0 +1,537 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'kishortumdam90@gmail.com')
+      );
+    }
+
+    function isValidServerTs(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isBoundedString(data.handle, 2, 40) &&
+        (!('photoUrl' in data) || data.photoUrl == null || isBoundedString(data.photoUrl, 0, 500)) &&
+        (!('bio' in data) || data.bio == null || isBoundedString(data.bio, 0, 240)) &&
+        isBoundedString(data.preferredLanguage, 2, 40) &&
+        (!('darkTheme' in data) || data.darkTheme is bool) &&
+        data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
+        (!('recordingsCount' in data) || (data.recordingsCount is int && data.recordingsCount >= 0)) &&
+        (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650)) &&
+        (!('dailyRewardClaimedDate' in data) || data.dailyRewardClaimedDate == null || isBoundedString(data.dailyRewardClaimedDate, 0, 20)) &&
+        (!('privacyLevel' in data) || data.privacyLevel in ['public', 'friends', 'private']) &&
+        (!('accountStatus' in data) || data.accountStatus in ['active', 'suspended']) &&
+        (!('parentalSafety' in data) || data.parentalSafety is bool) &&
+        (!('vipMember' in data) || data.vipMember is bool) &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isBoundedString(data.handle, 2, 40) &&
+        (!('photoUrl' in data) || data.photoUrl == null || isBoundedString(data.photoUrl, 0, 500)) &&
+        (!('bio' in data) || data.bio == null || isBoundedString(data.bio, 0, 240)) &&
+        (!('preferredLanguage' in data) || isBoundedString(data.preferredLanguage, 2, 40)) &&
+        data.totalScore is int && data.totalScore >= 0 &&
+        (!('recordingsCount' in data) || (data.recordingsCount is int && data.recordingsCount >= 0)) &&
+        (!('badges' in data) || (data.badges is list && data.badges.size() <= 20 && (data.badges.size() == 0 || data.badges[0] is string))) &&
+        (!('onlineStatus' in data) || data.onlineStatus in ['online', 'singing', 'offline']) &&
+        (!('verifiedArtist' in data) || data.verifiedArtist is bool) &&
+        data.discoverable is bool &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidRecording(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.artistDisplayName, 1, 80) &&
+        (!('artistHandle' in data) || isBoundedString(data.artistHandle, 0, 40)) &&
+        (!('artistPhotoUrl' in data) || data.artistPhotoUrl == null || isBoundedString(data.artistPhotoUrl, 0, 500)) &&
+        isBoundedString(data.songId, 1, 80) &&
+        isBoundedString(data.songTitle, 1, 120) &&
+        (!('originalArtist' in data) || isBoundedString(data.originalArtist, 0, 120)) &&
+        isBoundedString(data.language, 2, 40) &&
+        (!('caption' in data) || isBoundedString(data.caption, 0, 300)) &&
+        (!('vocalStyle' in data) || isBoundedString(data.vocalStyle, 0, 60)) &&
+        data.mode in ['solo', 'duet', 'reel', 'contest'] &&
+        (!('partnerName' in data) || data.partnerName == null || isBoundedString(data.partnerName, 0, 80)) &&
+        (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 1800)) &&
+        (!('pitchScore' in data) || (data.pitchScore is int && data.pitchScore >= 0 && data.pitchScore <= 100)) &&
+        (!('rhythmScore' in data) || (data.rhythmScore is int && data.rhythmScore >= 0 && data.rhythmScore <= 100)) &&
+        data.overallScore is int && data.overallScore >= 0 && data.overallScore <= 100 &&
+        (!('aiFeedbackSummary' in data) || isBoundedString(data.aiFeedbackSummary, 0, 600)) &&
+        (!('audioEffectsSummary' in data) || isBoundedString(data.audioEffectsSummary, 0, 200)) &&
+        (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+        (!('commentsCount' in data) || (data.commentsCount is int && data.commentsCount >= 0)) &&
+        (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0)) &&
+        data.visibility in ['public', 'private'] &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidComment(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.authorName, 1, 80) &&
+        isBoundedString(data.recordingOwnerId, 1, 128) &&
+        data.visibility in ['public', 'private'] &&
+        isBoundedString(data.text, 1, 400) &&
+        isValidServerTs(data.createdAt);
+    }
+
+    function isValidLiveRoom(data) {
+      return isBoundedString(data.hostId, 1, 128) &&
+        isBoundedString(data.hostName, 1, 80) &&
+        isBoundedString(data.title, 2, 100) &&
+        isBoundedString(data.language, 2, 40) &&
+        (!('theme' in data) || isBoundedString(data.theme, 0, 60)) &&
+        data.roomVisibility in ['public', 'private'] &&
+        (!('roomType' in data) || data.roomType in ['mehfil', 'battle', 'duet', 'open_mic']) &&
+        data.status in ['live', 'ended'] &&
+        data.listenersCount is int && data.listenersCount >= 0 && data.listenersCount <= 100000 &&
+        (!('giftsTotalCoins' in data) || (data.giftsTotalCoins is int && data.giftsTotalCoins >= 0)) &&
+        (!('seatsSummary' in data) || (data.seatsSummary is list && data.seatsSummary.size() <= 8 && (data.seatsSummary.size() == 0 || data.seatsSummary[0] is string))) &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidRoomMessage(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.senderName, 1, 80) &&
+        data.roomVisibility in ['public', 'private'] &&
+        isBoundedString(data.roomHostId, 1, 128) &&
+        data.messageType in ['chat', 'gift', 'system'] &&
+        isBoundedString(data.text, 1, 300) &&
+        (!('giftCoins' in data) || (data.giftCoins is int && data.giftCoins >= 0 && data.giftCoins <= 100000)) &&
+        isValidServerTs(data.createdAt);
+    }
+
+    function isValidDuetInvite(data) {
+      return isBoundedString(data.hostId, 1, 128) &&
+        isBoundedString(data.hostName, 1, 80) &&
+        (!('partnerId' in data) || data.partnerId == null || isBoundedString(data.partnerId, 0, 128)) &&
+        isBoundedString(data.songId, 1, 80) &&
+        isBoundedString(data.songTitle, 1, 120) &&
+        isBoundedString(data.language, 2, 40) &&
+        data.duetType in ['male_female', 'friend', 'open', 'group'] &&
+        (!('note' in data) || isBoundedString(data.note, 0, 240)) &&
+        data.status in ['open', 'accepted', 'closed'] &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidWalletTx(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.title, 1, 120) &&
+        data.txType in ['daily_reward', 'singing_reward', 'gift_sent', 'contest_prize', 'vip_bonus'] &&
+        data.amount is int && data.amount >= -100000 && data.amount <= 100000 &&
+        isValidServerTs(data.createdAt);
+    }
+
+    function isValidReport(data) {
+      return isBoundedString(data.reporterId, 1, 128) &&
+        data.targetType in ['user', 'recording', 'room', 'comment'] &&
+        isBoundedString(data.targetId, 1, 128) &&
+        isBoundedString(data.reason, 2, 120) &&
+        (!('details' in data) || isBoundedString(data.details, 0, 500)) &&
+        data.status in ['pending', 'reviewed', 'resolved', 'dismissed'] &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidCatalogSong(data) {
+      return isBoundedString(data.title, 1, 120) &&
+        isBoundedString(data.artist, 1, 120) &&
+        isBoundedString(data.language, 2, 40) &&
+        (!('category' in data) || isBoundedString(data.category, 0, 60)) &&
+        data.durationSec is int && data.durationSec >= 10 && data.durationSec <= 1200 &&
+        data.licenseStatus in ['licensed', 'original_demo', 'pending_review'] &&
+        data.status in ['active', 'archived'] &&
+        isValidServerTs(data.createdAt) &&
+        isValidServerTs(data.updatedAt);
+    }
+
+    function isValidDirectMessage(data) {
+      return isBoundedString(data.senderId, 1, 128) &&
+        isBoundedString(data.senderName, 1, 80) &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.participantIds[0] is string && data.participantIds[1] is string &&
+        isBoundedString(data.text, 1, 500) &&
+        isValidServerTs(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.title, 1, 100) &&
+        isBoundedString(data.body, 1, 300) &&
+        isBoundedString(data.notifType, 1, 40) &&
+        data.seen is bool &&
+        isValidServerTs(data.createdAt);
+    }
+
+    // --- ADMIN REGISTRY (server/console managed) ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // --- USERS (Private PII & Settings) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'preferredLanguage', 'coins', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'handle', 'photoUrl', 'bio', 'preferredLanguage',
+          'darkTheme', 'coins', 'followersCount', 'followingCount', 'recordingsCount',
+          'streakDays', 'dailyRewardClaimedDate', 'privacyLevel', 'accountStatus',
+          'parentalSafety', 'vipMember', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().accountStatus == 'active' &&
+        incoming().vipMember == false &&
+        incoming().coins <= 500 &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt) ||
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().accountStatus == existing().accountStatus &&
+          incoming().vipMember == existing().vipMember &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'handle', 'photoUrl', 'bio', 'preferredLanguage',
+            'darkTheme', 'coins', 'followingCount', 'recordingsCount',
+            'streakDays', 'dailyRewardClaimedDate', 'privacyLevel', 'parentalSafety', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /walletTransactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(txId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'txType', 'amount', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'txType', 'amount', 'createdAt']) &&
+          isValidWalletTx(incoming());
+        allow update, delete: if false;
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin()) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'title', 'body', 'notifType', 'seen', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'body', 'notifType', 'seen', 'createdAt']) &&
+          isValidNotification(incoming());
+        allow update: if isValidId(userId) && isValidId(notifId) && isOwner(userId) &&
+          isValidNotification(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['seen']);
+        allow delete: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /blockedUsers/{blockedId} {
+        allow get: if isValidId(userId) && isValidId(blockedId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(blockedId) && isOwner(userId) &&
+          incoming().keys().hasAll(['blockedUid', 'displayName', 'createdAt']) &&
+          incoming().keys().hasOnly(['blockedUid', 'displayName', 'createdAt']) &&
+          isBoundedString(incoming().blockedUid, 1, 128) &&
+          isBoundedString(incoming().displayName, 1, 80) &&
+          isValidServerTs(incoming().createdAt);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(blockedId) && isOwner(userId);
+      }
+
+      match /following/{targetId} {
+        allow get: if isValidId(userId) && isValidId(targetId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(targetId) && isOwner(userId) &&
+          incoming().keys().hasAll(['targetUid', 'displayName', 'handle', 'createdAt']) &&
+          incoming().keys().hasOnly(['targetUid', 'displayName', 'handle', 'createdAt']) &&
+          isBoundedString(incoming().targetUid, 1, 128) &&
+          isBoundedString(incoming().displayName, 1, 80) &&
+          isBoundedString(incoming().handle, 1, 40) &&
+          isValidServerTs(incoming().createdAt);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(targetId) && isOwner(userId);
+      }
+    }
+
+    // --- PUBLIC PROFILES (No PII) ---
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() &&
+        (existing().discoverable == true || isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().discoverable == true || existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'totalScore', 'discoverable', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'handle', 'photoUrl', 'bio', 'preferredLanguage',
+          'totalScore', 'recordingsCount', 'badges', 'onlineStatus', 'verifiedArtist',
+          'discoverable', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().verifiedArtist == false &&
+        isValidPublicProfile(incoming());
+
+      allow update: if isValidId(userId) && isValidPublicProfile(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt) ||
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().verifiedArtist == existing().verifiedArtist &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'handle', 'photoUrl', 'bio', 'preferredLanguage',
+            'totalScore', 'recordingsCount', 'badges', 'onlineStatus', 'discoverable', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- RECORDINGS (Social Feed, Duets, Contest Entries, Reels) ---
+    match /recordings/{recordingId} {
+      allow get: if isValidId(recordingId) && isSignedIn() &&
+        (existing().visibility == 'public' || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().visibility == 'public' || existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(recordingId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'artistDisplayName', 'songId', 'songTitle', 'language',
+          'mode', 'overallScore', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'artistDisplayName', 'artistHandle', 'artistPhotoUrl',
+          'songId', 'songTitle', 'originalArtist', 'language', 'caption',
+          'vocalStyle', 'mode', 'partnerName', 'durationSec', 'pitchScore',
+          'rhythmScore', 'overallScore', 'aiFeedbackSummary', 'audioEffectsSummary',
+          'likesCount', 'commentsCount', 'sharesCount', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRecording(incoming());
+
+      allow update: if isValidId(recordingId) && isSignedIn() && isValidRecording(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt) ||
+        (existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'caption', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'updatedAt'
+          ])
+        ) ||
+        (existing().visibility == 'public' &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isValidId(recordingId) && (isOwner(existing().userId) || isAdmin());
+
+      match /comments/{commentId} {
+        allow get: if isValidId(recordingId) && isValidId(commentId) && isSignedIn() &&
+          (existing().visibility == 'public' || existing().recordingOwnerId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          (existing().visibility == 'public' || existing().recordingOwnerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(recordingId) && isValidId(commentId) && isSignedIn() &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'authorName', 'recordingOwnerId', 'visibility', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'authorName', 'recordingOwnerId', 'visibility', 'text', 'createdAt']) &&
+          isValidComment(incoming());
+        allow update: if false;
+        allow delete: if isValidId(recordingId) && isValidId(commentId) &&
+          (isOwner(existing().userId) || isOwner(existing().recordingOwnerId) || isAdmin());
+      }
+    }
+
+    // --- LIVE SINGING ROOMS ---
+    match /liveRooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn() &&
+        (existing().roomVisibility == 'public' || existing().hostId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().roomVisibility == 'public' || existing().hostId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(roomId) && isSignedIn() &&
+        incoming().hostId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'hostId', 'hostName', 'title', 'language', 'roomVisibility',
+          'status', 'listenersCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'hostId', 'hostName', 'title', 'language', 'theme', 'roomVisibility',
+          'roomType', 'status', 'listenersCount', 'giftsTotalCoins', 'seatsSummary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().status == 'live' &&
+        isValidLiveRoom(incoming());
+
+      allow update: if isValidId(roomId) && isSignedIn() && isValidLiveRoom(incoming()) && (
+        isAdmin() ||
+        (existing().status == 'live' && existing().hostId == request.auth.uid &&
+          incoming().hostId == existing().hostId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'theme', 'roomVisibility', 'status', 'listenersCount',
+            'giftsTotalCoins', 'seatsSummary', 'updatedAt'
+          ])
+        ) ||
+        (existing().status == 'live' && existing().roomVisibility == 'public' &&
+          incoming().hostId == existing().hostId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'listenersCount', 'giftsTotalCoins', 'seatsSummary', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(roomId) && (isOwner(existing().hostId) || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) && isSignedIn() &&
+          (existing().roomVisibility == 'public' || existing().roomHostId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() &&
+          (existing().roomVisibility == 'public' || existing().roomHostId == request.auth.uid || isAdmin());
+        allow create: if isValidId(roomId) && isValidId(messageId) && isSignedIn() &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'senderName', 'roomVisibility', 'roomHostId', 'messageType', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'senderName', 'roomVisibility', 'roomHostId', 'messageType', 'text', 'giftCoins', 'createdAt']) &&
+          isValidRoomMessage(incoming());
+        allow update: if false;
+        allow delete: if isValidId(roomId) && isValidId(messageId) &&
+          (isOwner(existing().userId) || isOwner(existing().roomHostId) || isAdmin());
+      }
+    }
+
+    // --- DUET INVITES ---
+    match /duetInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() &&
+        (existing().status == 'open' || existing().hostId == request.auth.uid || existing().partnerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().status == 'open' || existing().hostId == request.auth.uid || existing().partnerId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(inviteId) && isSignedIn() &&
+        incoming().hostId == request.auth.uid &&
+        incoming().keys().hasAll(['hostId', 'hostName', 'songId', 'songTitle', 'language', 'duetType', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['hostId', 'hostName', 'partnerId', 'songId', 'songTitle', 'language', 'duetType', 'note', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'open' &&
+        isValidDuetInvite(incoming());
+
+      allow update: if isValidId(inviteId) && isSignedIn() && isValidDuetInvite(incoming()) && (
+        isAdmin() ||
+        (existing().status != 'closed' && existing().hostId == request.auth.uid &&
+          incoming().hostId == existing().hostId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['partnerId', 'note', 'status', 'updatedAt'])
+        ) ||
+        (existing().status == 'open' &&
+          incoming().hostId == existing().hostId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().partnerId == request.auth.uid &&
+          incoming().status == 'accepted' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['partnerId', 'status', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isValidId(inviteId) && (isOwner(existing().hostId) || isAdmin());
+    }
+
+    // --- REPORTS & MODERATION ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+        isValidReport(incoming());
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- ADMIN CATALOG SONGS ---
+    match /catalogSongs/{songId} {
+      allow get: if isValidId(songId) && isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow create: if isValidId(songId) && isAdmin() &&
+        incoming().keys().hasAll(['title', 'artist', 'language', 'durationSec', 'licenseStatus', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'artist', 'language', 'category', 'durationSec', 'licenseStatus', 'status', 'createdAt', 'updatedAt']) &&
+        isValidCatalogSong(incoming());
+      allow update: if isValidId(songId) && isAdmin() && isValidCatalogSong(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artist', 'language', 'category', 'durationSec', 'licenseStatus', 'status', 'updatedAt']);
+      allow delete: if isValidId(songId) && isAdmin();
+    }
+
+    // --- PRIVATE DIRECT MESSAGES ---
+    match /directMessages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isSignedIn() &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+      allow create: if isValidId(messageId) && isSignedIn() &&
+        incoming().senderId == request.auth.uid &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().keys().hasAll(['senderId', 'senderName', 'participantIds', 'text', 'createdAt']) &&
+        incoming().keys().hasOnly(['senderId', 'senderName', 'participantIds', 'text', 'createdAt']) &&
+        isValidDirectMessage(incoming());
+      allow update: if false;
+      allow delete: if isValidId(messageId) && (isOwner(existing().senderId) || isAdmin());
+    }
+  }
+}

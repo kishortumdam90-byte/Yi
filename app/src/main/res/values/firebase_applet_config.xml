@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-indianka-a4028552-e9ad-45c9-8a74-d50cecc5048b</string>
+    <string name="recaptcha_site_key" translatable="false">6LdRRU8uAAAAAAahPNN3Sm92b09yWRnJz2tTLJ2_</string>
+</resources>

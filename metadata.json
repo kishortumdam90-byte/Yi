@@ -1,0 +1,8 @@
+{
+  "name": "Remix Indian Karaoke Studio",
+  "description": "Premium Indian karaoke and social singing app featuring AI coaching, live rooms, and professional recording tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
